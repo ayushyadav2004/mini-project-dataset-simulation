@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
+import hmac
 import ipaddress
 import json
 import logging
@@ -1529,9 +1532,22 @@ class StudioHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address: tuple[str, int], manager: StudioJobManager):
+    def __init__(
+        self,
+        address: tuple[str, int],
+        manager: StudioJobManager,
+        auth_credentials: tuple[str, str] | None = None,
+        allowed_hosts: tuple[str, ...] = (),
+    ):
         self.manager = manager
         self.static_root = Path(__file__).resolve().parent / "web"
+        self.auth_credentials = auth_credentials
+        self.allowed_hosts = frozenset(
+            host.strip().lower().rstrip(".")
+            for host in allowed_hosts
+            if host.strip()
+        )
+        self.local_only = _is_loopback_address(address[0])
         super().__init__(address, StudioRequestHandler)
 
 
@@ -1540,10 +1556,16 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_GET(self) -> None:
-        if not self._valid_host():
-            self._send_json(403, {"error": "Localhost access only"})
-            return
         parsed = urlparse(self.path)
+        if parsed.path == "/healthz":
+            self._send_json(200, {"status": "ready"})
+            return
+        if not self._authorized():
+            self._send_unauthorized()
+            return
+        if not self._valid_host():
+            self._send_json(403, {"error": "Host is not allowed"})
+            return
         try:
             if parsed.path == "/":
                 self._send_static("index.html")
@@ -1554,7 +1576,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             elif parsed.path == "/static/app.js":
                 self._send_static("app.js")
             elif parsed.path == "/api/health":
-                self._send_json(200, {"status": "ready", "local_only": True})
+                self._send_json(
+                    200,
+                    {"status": "ready", "local_only": self.server.local_only},
+                )
             elif parsed.path == "/api/options":
                 self._send_json(200, self.server.manager.options())
             elif parsed.path == "/api/dashboard":
@@ -1575,8 +1600,11 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json(500, {"error": "The local request could not be completed"})
 
     def do_POST(self) -> None:
+        if not self._authorized():
+            self._send_unauthorized()
+            return
         if not self._valid_host():
-            self._send_json(403, {"error": "Localhost access only"})
+            self._send_json(403, {"error": "Host is not allowed"})
             return
         origin = self.headers.get("Origin")
         if origin:
@@ -1682,6 +1710,16 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self._send_headers("application/json; charset=utf-8", len(payload))
         self.wfile.write(payload)
 
+    def _send_unauthorized(self) -> None:
+        payload = b'{"error":"Authentication required"}'
+        self.send_response(401)
+        self.send_header(
+            "WWW-Authenticate",
+            'Basic realm="Intelligent-NIDS Simulation Studio", charset="UTF-8"',
+        )
+        self._send_headers("application/json; charset=utf-8", len(payload))
+        self.wfile.write(payload)
+
     def _send_headers(
         self,
         content_type: str,
@@ -1704,15 +1742,50 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def _valid_host(self) -> bool:
         host_header = self.headers.get("Host", "")
-        host = host_header.rsplit(":", 1)[0] if ":" in host_header else host_header
-        if host.startswith("["):
-            host = host.strip("[]")
+        try:
+            host = urlparse(f"//{host_header}").hostname
+        except ValueError:
+            return False
+        if not host:
+            return False
         if host.lower() == "localhost":
             return True
         try:
             return ipaddress.ip_address(host).is_loopback
         except ValueError:
+            return (
+                self.server.auth_credentials is not None
+                and host.lower().rstrip(".") in self.server.allowed_hosts
+            )
+
+    def _authorized(self) -> bool:
+        expected = self.server.auth_credentials
+        if expected is None:
+            return True
+        scheme, separator, token = self.headers.get("Authorization", "").partition(" ")
+        if not separator or scheme.lower() != "basic":
             return False
+        try:
+            decoded = base64.b64decode(token.strip(), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            return False
+        username, separator, password = decoded.partition(":")
+        username_matches = hmac.compare_digest(
+            username.encode("utf-8"), expected[0].encode("utf-8")
+        )
+        password_matches = hmac.compare_digest(
+            password.encode("utf-8"), expected[1].encode("utf-8")
+        )
+        return bool(separator) and username_matches and password_matches
+
+
+def _is_loopback_address(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def _copy_job(value: dict) -> dict:
@@ -2190,12 +2263,38 @@ def _read_json(path: Path) -> dict:
 def serve_studio(
     host: str = "127.0.0.1",
     port: int = 8765,
-    data_root: str | Path = "data/simulation_studio",
+    data_root: str | Path | None = None,
+    auth_username: str | None = None,
+    auth_password: str | None = None,
+    allowed_hosts: tuple[str, ...] = (),
 ) -> None:
-    if host not in {"127.0.0.1", "localhost"}:
-        raise ValueError("Simulation Studio can only bind to localhost")
+    if bool(auth_username) != bool(auth_password):
+        raise ValueError("Studio authentication username and password must be set together")
+    if auth_username and ":" in auth_username:
+        raise ValueError("Studio authentication username must not contain ':'")
+    auth_credentials = (
+        (auth_username, auth_password)
+        if auth_username and auth_password
+        else None
+    )
+    local_only = _is_loopback_address(host)
+    if not local_only and auth_credentials is None:
+        raise ValueError("Non-loopback Studio binds require authentication")
+    normalized_allowed_hosts = tuple(
+        sorted(
+            {
+                value.strip().lower().rstrip(".")
+                for value in allowed_hosts
+                if value.strip()
+            }
+        )
+    )
+    if not local_only and not normalized_allowed_hosts:
+        raise ValueError("Non-loopback Studio binds require an allowed hostname")
     if isinstance(port, bool) or not 1 <= int(port) <= 65535:
         raise ValueError("port must be between 1 and 65535")
+    if data_root is None:
+        data_root = os.environ.get("DATA_ROOT", "data/simulation_studio")
     manager = StudioJobManager(data_root=data_root)
     manager.data_root.mkdir(parents=True, exist_ok=True)
     root_lock = _DatasetRootLock(manager.data_root)
@@ -2205,12 +2304,18 @@ def serve_studio(
         recovered = manager.recover_interrupted_jobs()
         if recovered:
             LOGGER.warning("Recovered %s interrupted Studio job(s)", len(recovered))
-        server = StudioHTTPServer(("127.0.0.1", int(port)), manager)
-        print(
-            f"Intelligent-NIDS Simulation Studio: http://127.0.0.1:{port} "
-            "(press Ctrl+C to stop)",
-            flush=True,
+        server = StudioHTTPServer(
+            (host, int(port)),
+            manager,
+            auth_credentials=auth_credentials,
+            allowed_hosts=normalized_allowed_hosts,
         )
+        address = (
+            f"http://{host}:{port}"
+            if local_only
+            else f"listening on {host}:{port}"
+        )
+        print(f"Intelligent-NIDS Simulation Studio: {address} (press Ctrl+C to stop)", flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         LOGGER.info("Stopping Simulation Studio")

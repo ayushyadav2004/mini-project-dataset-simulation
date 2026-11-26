@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import threading
@@ -46,8 +47,13 @@ def _config(**overrides):
 
 
 class _StudioServer:
-    def __init__(self, manager):
-        self.server = StudioHTTPServer(("127.0.0.1", 0), manager)
+    def __init__(self, manager, auth_credentials=None, allowed_hosts=()):
+        self.server = StudioHTTPServer(
+            ("127.0.0.1", 0),
+            manager,
+            auth_credentials=auth_credentials,
+            allowed_hosts=allowed_hosts,
+        )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.url = f"http://127.0.0.1:{self.server.server_port}"
@@ -58,8 +64,9 @@ class _StudioServer:
         self.thread.join(timeout=3)
 
 
-def _get(url):
-    with urllib.request.urlopen(url, timeout=5) as response:
+def _get(url, headers=None):
+    request = urllib.request.Request(url, headers=headers or {})
+    with urllib.request.urlopen(request, timeout=5) as response:
         return response.status, response.headers, response.read()
 
 
@@ -499,7 +506,7 @@ def test_studio_rejects_duplicate_active_jobs_and_reports_failure(tmp_path):
 
 
 def test_studio_is_loopback_only(tmp_path):
-    with pytest.raises(ValueError, match="localhost"):
+    with pytest.raises(ValueError, match="authentication"):
         serve_studio(host="0.0.0.0", data_root=tmp_path / "studio")
 
     server = _StudioServer(
@@ -530,6 +537,127 @@ def test_studio_is_loopback_only(tmp_path):
             urllib.request.urlopen(cross_origin, timeout=5)
         assert rejected_origin.value.code == 403
         rejected_origin.value.close()
+    finally:
+        server.close()
+
+
+def test_studio_allows_authenticated_non_loopback_startup(monkeypatch, tmp_path):
+    observed = {}
+
+    class _StubHTTPServer:
+        def __init__(self, address, manager, auth_credentials, allowed_hosts):
+            observed["address"] = address
+            observed["auth_credentials"] = auth_credentials
+            observed["allowed_hosts"] = allowed_hosts
+
+        def serve_forever(self):
+            return None
+
+        def server_close(self):
+            return None
+
+    monkeypatch.setattr("src.studio.StudioHTTPServer", _StubHTTPServer)
+    serve_studio(
+        host="0.0.0.0",
+        port=10000,
+        data_root=tmp_path / "studio",
+        auth_username="studio-operator",
+        auth_password="test-only-deployment-password",
+        allowed_hosts=("studio.example.test",),
+    )
+
+    assert observed["address"] == ("0.0.0.0", 10000)
+    assert observed["auth_credentials"] == (
+        "studio-operator",
+        "test-only-deployment-password",
+    )
+    assert observed["allowed_hosts"] == ("studio.example.test",)
+
+
+def test_studio_authentication_protects_dashboard_api_datasets_and_generation(
+    tmp_path,
+):
+    credentials = ("studio-test-user", "test-only-password-for-studio-auth")
+    manager = StudioJobManager(
+        data_root=tmp_path / "studio",
+        config_root=PROJECT_ROOT / "configs",
+    )
+    server = _StudioServer(
+        manager,
+        auth_credentials=credentials,
+        allowed_hosts=("studio.example.test",),
+    )
+    encoded_credentials = base64.b64encode(
+        f"{credentials[0]}:{credentials[1]}".encode("utf-8")
+    ).decode("ascii")
+    authorized_headers = {"Authorization": f"Basic {encoded_credentials}"}
+    try:
+        for path in (
+            "/",
+            "/static/app.js",
+            "/api/health",
+            "/api/options",
+            "/api/dashboard",
+            "/api/datasets",
+            "/api/datasets/unknown",
+            "/api/datasets/unknown/export.zip",
+        ):
+            request = urllib.request.Request(server.url + path)
+            with pytest.raises(urllib.error.HTTPError) as unauthorized:
+                urllib.request.urlopen(request, timeout=5)
+            assert unauthorized.value.code == 401
+            assert unauthorized.value.headers["WWW-Authenticate"].startswith("Basic ")
+            unauthorized.value.close()
+
+        assert _get(server.url + "/healthz")[0] == 200
+        assert _get(server.url + "/", authorized_headers)[0] == 200
+        status, _, health = _get(server.url + "/api/health", authorized_headers)
+        assert status == 200
+        assert json.loads(health)["local_only"] is True
+        assert _get(
+            server.url + "/api/health",
+            {
+                **authorized_headers,
+                "Host": "studio.example.test",
+            },
+        )[0] == 200
+
+        unauthorized_post = urllib.request.Request(
+            server.url + "/api/jobs",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as rejected_generation:
+            urllib.request.urlopen(unauthorized_post, timeout=5)
+        assert rejected_generation.value.code == 401
+        rejected_generation.value.close()
+
+        authorized_post = urllib.request.Request(
+            server.url + "/api/jobs",
+            data=b"{}",
+            headers={
+                **authorized_headers,
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as invalid_configuration:
+            urllib.request.urlopen(authorized_post, timeout=5)
+        assert invalid_configuration.value.code == 400
+        invalid_configuration.value.close()
+
+        disallowed_host = urllib.request.Request(
+            server.url + "/",
+            headers={
+                **authorized_headers,
+                "Host": "unlisted.example.test",
+            },
+        )
+        with pytest.raises(urllib.error.HTTPError) as rejected_host:
+            urllib.request.urlopen(disallowed_host, timeout=5)
+        assert rejected_host.value.code == 403
+        rejected_host.value.close()
     finally:
         server.close()
 

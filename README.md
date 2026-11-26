@@ -95,6 +95,56 @@ Interactive Studio datasets are development artifacts. They are not assigned
 leakage-safe train/validation/test partitions and are not final research evidence.
 The Studio does not train or evaluate models.
 
+## Render deployment
+
+Create a Render **Web Service** from the `main` branch. Use:
+
+```text
+Build command: pip install -r requirements.txt
+Start command: python -m src.cli studio
+Health check path: /healthz
+```
+
+Render supplies `RENDER=true`, `PORT`, and `RENDER_EXTERNAL_HOSTNAME`. The Studio
+uses `PORT`, binds to `0.0.0.0`, and allows the Render hostname automatically.
+Local development remains unauthenticated and loopback-only unless credentials are
+explicitly configured.
+
+Set these values in Render's environment settings; do not commit real credentials:
+
+| Variable | Requirement |
+| --- | --- |
+| `NIDS_STUDIO_USERNAME` | Required; one authorized Basic Authentication username. |
+| `NIDS_STUDIO_PASSWORD` | Required; at least 16 characters. Use a unique random secret. |
+| `DATA_ROOT` | Required; absolute path where generated data should be written. |
+| `NIDS_ALLOWED_HOSTS` | Optional comma-separated hostnames for custom domains. |
+
+Render terminates TLS before forwarding requests to the service. The dashboard,
+static assets, API, dataset inspection, downloads and ZIP exports require HTTP Basic
+Authentication. `/healthz` is intentionally unauthenticated for Render's health
+check and returns readiness only; `/api/health` remains authenticated. If custom
+domains are used, list their hostnames in `NIDS_ALLOWED_HOSTS`.
+
+### Dataset persistence
+
+The Studio writes PCAPs, ground truth, representations, manifests and exports through
+the local filesystem at `DATA_ROOT`. Render's default filesystem is ephemeral:
+files can be lost on restart, redeploy or free-service spin-down. Render Free services
+cannot attach persistent disks. For durable filesystem storage, use a paid Render
+service with a persistent disk mounted at `/var/data`, then set
+`DATA_ROOT=/var/data/simulation_studio`. Only files under the mounted path persist;
+Render disks are single-instance and limit horizontal scaling.
+
+Cloudflare R2 is a free-tier object-storage option for small datasets: its Standard
+tier currently includes 10 GB-month of storage, 1 million Class A requests and 10
+million Class B requests per month, with no egress charge. Usage beyond included
+limits can be billed. The current Studio uses filesystem paths and **does not**
+integrate with S3-compatible object storage; `DATA_ROOT` cannot be set to an R2
+bucket URL. R2 would require an object-storage adapter for generation, inspection,
+download and ZIP export before it can provide persistent storage for this app. See
+[Render free-instance limits](https://render.com/docs/free) and
+[Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/).
+
 Run the Studio API and end-to-end generation tests with:
 
 ```powershell
