@@ -1,0 +1,15 @@
+benign:
+  session_weights:
+    dns: 0.25
+    http: 0.35
+    tcp: 0.20
+    ftp: 0.10
+    monitor: 0.10
+attack_families:
+  - port_scan
+  - dos_burst
+  - failed_auth
+  - connection_spike
+  - udp_anomaly
+  - abnormal_packet_size
+

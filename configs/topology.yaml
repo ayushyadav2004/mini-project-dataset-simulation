@@ -1,0 +1,15 @@
+schema_version: "1.0"
+clients:
+  - Client-01
+  - Client-02
+  - Client-03
+services:
+  Web-Server: "10.10.0.10"
+  DNS-Server: "10.10.0.53"
+  File-Server: "10.10.0.20"
+  Monitor: "10.10.0.99"
+client_ips:
+  Client-01: "10.10.0.101"
+  Client-02: "10.10.0.102"
+  Client-03: "10.10.0.103"
+

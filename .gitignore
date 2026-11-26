@@ -1,0 +1,43 @@
+# Python environments and caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+ENV/
+env/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+credentials/
+secrets/
+credentials.*
+secrets.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Generated datasets, exports, logs and temporary files
+data/
+artifacts/
+logs/
+*.pcap
+*.pcapng
+*.csv
+*.zip
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+*.npy
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db

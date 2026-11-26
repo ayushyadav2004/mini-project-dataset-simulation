@@ -1,0 +1,9 @@
+random_seed: 42
+random_forest:
+  n_estimators: 200
+  max_depth: 12
+  class_weight: balanced
+isolation_forest:
+  n_estimators: 150
+  contamination: 0.10
+

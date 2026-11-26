@@ -1,0 +1,47 @@
+schema_version: "1.0"
+signature_version:
+  exact: "1"
+  normalized: "1"
+template_sets:
+  A:
+    benign:
+      dns: {qtype: 1, domain: "alpha.service.test.", session_packets: 2}
+      http: {method: "GET", path: "/synthetic/alpha", response: "200 OK"}
+      tcp: {request: "STATUS alpha-client", response: "200 alpha-ready"}
+      ftp: {command: "RETR alpha-file.txt", response: "150 alpha-transfer"}
+      monitor: {request: "STATUS alpha-monitor", response: "200 alpha-monitor-ready"}
+    attacks:
+      port_scan: {stride: 7, scenario_packets: 7, payload_token: "scan-alpha"}
+      dos_burst: {scenario_packets: 5, payload_token: "synthetic-burst-alpha"}
+      failed_auth: {scenario_packets: 5, payload_token: "synthetic-invalid-alpha"}
+      connection_spike: {scenario_packets: 4, payload_token: "syn-alpha"}
+      udp_anomaly: {scenario_packets: 5, payload_token: "synthetic-udp-alpha"}
+      abnormal_packet_size: {scenario_packets: 4, payload_size: 1200, payload_token: "size-alpha"}
+  B:
+    benign:
+      dns: {qtype: 28, domain: "beta.service.test.", session_packets: 2}
+      http: {method: "HEAD", path: "/synthetic/beta/resource", response: "204 No Content"}
+      tcp: {request: "CHECK beta-endpoint VERSION", response: "210 beta-version"}
+      ftp: {command: "LIST beta-directory", response: "226 beta-list-complete"}
+      monitor: {request: "PING beta-monitor-node", response: "201 beta-monitor-online"}
+    attacks:
+      port_scan: {stride: 17, scenario_packets: 8, payload_token: "scan-beta"}
+      dos_burst: {scenario_packets: 6, payload_token: "synthetic-burst-beta-long"}
+      failed_auth: {scenario_packets: 6, payload_token: "synthetic-invalid-beta-long"}
+      connection_spike: {scenario_packets: 6, payload_token: "syn-beta"}
+      udp_anomaly: {scenario_packets: 6, payload_token: "synthetic-udp-beta-long"}
+      abnormal_packet_size: {scenario_packets: 5, payload_size: 1300, payload_token: "size-beta"}
+  C:
+    benign:
+      dns: {qtype: 16, domain: "gamma.service.test.", session_packets: 2}
+      http: {method: "POST", path: "/synthetic/gamma/submit", response: "201 Created"}
+      tcp: {request: "QUERY gamma-sensor STATUS", response: "202 gamma-state-ready"}
+      ftp: {command: "SIZE gamma-archive.bin", response: "213 4096"}
+      monitor: {request: "REPORT gamma-monitor-health", response: "203 gamma-health-good"}
+    attacks:
+      port_scan: {stride: 97, scenario_packets: 9, payload_token: "scan-gamma"}
+      dos_burst: {scenario_packets: 7, payload_token: "synthetic-burst-gamma-wide"}
+      failed_auth: {scenario_packets: 7, payload_token: "synthetic-invalid-gamma-wide"}
+      connection_spike: {scenario_packets: 8, payload_token: "syn-gamma"}
+      udp_anomaly: {scenario_packets: 7, payload_token: "synthetic-udp-gamma-wide"}
+      abnormal_packet_size: {scenario_packets: 6, payload_size: 1400, payload_token: "size-gamma"}

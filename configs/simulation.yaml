@@ -1,0 +1,13 @@
+schema_version: "2.2"
+duration_seconds: 30
+packet_limit_per_run: 250
+development_packet_target: 1200
+maximum_packet_limit_per_run: 5000
+base_timestamp: "2026-01-01T00:00:00Z"
+benign_activity_ratio: 0.70
+flow_timeout_seconds: 30
+temporal_window_seconds: 1.0
+empty_temporal_windows: omit
+synthetic_only: true
+transmit_packets: false
+

@@ -1,0 +1,154 @@
+schema_version: "1.0"
+topologies:
+  - id: T01
+    subnet_octet: 11
+    client_count: 2
+    client_services: {0: [web, dns], 1: [web, dns, file, monitor]}
+  - id: T02
+    subnet_octet: 12
+    client_count: 3
+    client_services: {0: [web, file], 1: [dns, monitor], 2: [web, dns]}
+  - id: T03
+    subnet_octet: 13
+    client_count: 3
+    client_services: {0: [web, dns, monitor], 1: [web, file], 2: [dns, file]}
+  - id: T04
+    subnet_octet: 14
+    client_count: 4
+    client_services: {0: [web], 1: [dns, file], 2: [web, monitor], 3: [dns, file, monitor]}
+  - id: T05
+    subnet_octet: 15
+    client_count: 4
+    client_services: {0: [web, dns], 1: [file], 2: [monitor], 3: [web, dns, file]}
+  - id: T06
+    subnet_octet: 16
+    client_count: 2
+    client_services: {0: [web, file, monitor], 1: [web, dns]}
+  - id: T07
+    subnet_octet: 17
+    client_count: 3
+    client_services: {0: [web, dns], 1: [file, monitor], 2: [web, dns, file]}
+  - id: T08
+    subnet_octet: 18
+    client_count: 3
+    client_services: {0: [web, file, monitor], 1: [dns], 2: [web, dns]}
+  - id: T09
+    subnet_octet: 19
+    client_count: 4
+    client_services: {0: [web, file], 1: [dns, monitor], 2: [web, dns], 3: [file, monitor]}
+  - id: T10
+    subnet_octet: 20
+    client_count: 4
+    client_services: {0: [web, dns, file], 1: [web, monitor], 2: [dns], 3: [file, monitor]}
+  - id: T11
+    subnet_octet: 21
+    client_count: 2
+    client_services: {0: [web, monitor], 1: [dns, file]}
+  - id: T12
+    subnet_octet: 22
+    client_count: 3
+    client_services: {0: [web, monitor], 1: [dns, file], 2: [web, dns, file]}
+  - id: T13
+    subnet_octet: 23
+    client_count: 3
+    client_services: {0: [web, dns, monitor], 1: [web, file], 2: [dns, monitor]}
+  - id: T14
+    subnet_octet: 24
+    client_count: 4
+    client_services: {0: [web, file, monitor], 1: [web, dns], 2: [dns, file], 3: [web, monitor]}
+  - id: T15
+    subnet_octet: 25
+    client_count: 4
+    client_services: {0: [web, dns, monitor], 1: [web, file], 2: [dns, file], 3: [web, monitor]}
+
+traffic_profiles:
+  - id: P01
+    benign_ratio: 0.68
+    benign_weights: {dns: 0.25, http: 0.35, tcp: 0.20, ftp: 0.10, monitor: 0.10}
+    attack_weights: {port_scan: 3, dos_burst: 2, failed_auth: 2, connection_spike: 2, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.003, 0.012]
+    template_set: A
+  - id: P02
+    benign_ratio: 0.70
+    benign_weights: {dns: 0.20, http: 0.40, tcp: 0.15, ftp: 0.15, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 3, failed_auth: 2, connection_spike: 2, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.004, 0.014]
+    template_set: A
+  - id: P03
+    benign_ratio: 0.72
+    benign_weights: {dns: 0.30, http: 0.30, tcp: 0.20, ftp: 0.10, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 2, failed_auth: 3, connection_spike: 2, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.005, 0.015]
+    template_set: A
+  - id: P04
+    benign_ratio: 0.68
+    benign_weights: {dns: 0.15, http: 0.45, tcp: 0.15, ftp: 0.15, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 2, failed_auth: 2, connection_spike: 3, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.006, 0.016]
+    template_set: A
+  - id: P05
+    benign_ratio: 0.70
+    benign_weights: {dns: 0.25, http: 0.25, tcp: 0.25, ftp: 0.15, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 2, failed_auth: 2, connection_spike: 2, udp_anomaly: 3, abnormal_packet_size: 2}
+    interarrival_seconds: [0.003, 0.018]
+    template_set: A
+  - id: P06
+    benign_ratio: 0.68
+    benign_weights: {dns: 0.35, http: 0.25, tcp: 0.15, ftp: 0.15, monitor: 0.10}
+    attack_weights: {port_scan: 3, dos_burst: 2, failed_auth: 2, connection_spike: 2, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.007, 0.019]
+    template_set: B
+  - id: P07
+    benign_ratio: 0.70
+    benign_weights: {dns: 0.15, http: 0.50, tcp: 0.15, ftp: 0.10, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 3, failed_auth: 2, connection_spike: 2, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.008, 0.020]
+    template_set: B
+  - id: P08
+    benign_ratio: 0.72
+    benign_weights: {dns: 0.20, http: 0.30, tcp: 0.25, ftp: 0.15, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 2, failed_auth: 3, connection_spike: 2, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.009, 0.021]
+    template_set: B
+  - id: P09
+    benign_ratio: 0.68
+    benign_weights: {dns: 0.10, http: 0.35, tcp: 0.25, ftp: 0.20, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 2, failed_auth: 2, connection_spike: 3, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.010, 0.022]
+    template_set: B
+  - id: P10
+    benign_ratio: 0.70
+    benign_weights: {dns: 0.30, http: 0.25, tcp: 0.20, ftp: 0.15, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 2, failed_auth: 2, connection_spike: 2, udp_anomaly: 3, abnormal_packet_size: 2}
+    interarrival_seconds: [0.011, 0.023]
+    template_set: B
+  - id: P11
+    benign_ratio: 0.68
+    benign_weights: {dns: 0.20, http: 0.35, tcp: 0.20, ftp: 0.15, monitor: 0.10}
+    attack_weights: {port_scan: 3, dos_burst: 2, failed_auth: 2, connection_spike: 2, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.012, 0.024]
+    template_set: C
+  - id: P12
+    benign_ratio: 0.70
+    benign_weights: {dns: 0.25, http: 0.35, tcp: 0.15, ftp: 0.15, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 3, failed_auth: 2, connection_spike: 2, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.013, 0.025]
+    template_set: C
+  - id: P13
+    benign_ratio: 0.72
+    benign_weights: {dns: 0.15, http: 0.35, tcp: 0.25, ftp: 0.15, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 2, failed_auth: 3, connection_spike: 2, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.014, 0.026]
+    template_set: C
+  - id: P14
+    benign_ratio: 0.68
+    benign_weights: {dns: 0.30, http: 0.30, tcp: 0.20, ftp: 0.10, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 2, failed_auth: 2, connection_spike: 3, udp_anomaly: 2, abnormal_packet_size: 2}
+    interarrival_seconds: [0.015, 0.027]
+    template_set: C
+  - id: P15
+    benign_ratio: 0.70
+    benign_weights: {dns: 0.10, http: 0.40, tcp: 0.20, ftp: 0.20, monitor: 0.10}
+    attack_weights: {port_scan: 2, dos_burst: 2, failed_auth: 2, connection_spike: 2, udp_anomaly: 3, abnormal_packet_size: 2}
+    interarrival_seconds: [0.016, 0.028]
+    template_set: C
