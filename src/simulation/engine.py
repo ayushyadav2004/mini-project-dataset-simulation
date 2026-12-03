@@ -5,6 +5,8 @@ import ipaddress
 import json
 import random
 from collections import Counter
+
+import numpy as np
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -71,9 +73,16 @@ class PortableSimulationEngine:
         traffic_profile: dict | None = None,
         template_catalog: dict | None = None,
         experiment_context: dict | None = None,
+        scenario: str = "mixed",
     ):
         self.data_root = Path(data_root)
         self.packet_limit = int(packet_limit)
+        supported_scenarios = {"scenario_1", "scenario_2", "scenario_3", "mixed"}
+        if scenario not in supported_scenarios:
+            raise ValueError(f"Unsupported scenario: {scenario}")
+        self.scenario = scenario
+        if scenario == "scenario_2":
+            flow_timeout_seconds = max(float(flow_timeout_seconds), 61.0)
         self.flow_timeout_seconds = float(flow_timeout_seconds)
         self.topology_config = topology_config or {
             "clients": CLIENTS,
@@ -109,6 +118,18 @@ class PortableSimulationEngine:
             "ftp": 0.1,
             "monitor": 0.1,
         }
+        if scenario == "scenario_1":
+            self.benign_ratio = 0.90
+            self.benign_activity_weights = {
+                "dns_resolution": 0.50,
+                "iot_background": 0.10,
+                "web_browsing": 0.30,
+                "video_conferencing": 0.10,
+            }
+        elif scenario == "scenario_2":
+            self.benign_ratio = 0.85
+        elif scenario == "scenario_3":
+            self.benign_ratio = 0.70
         profile_attack_weights = (
             traffic_profile.get("attack_weights")
             if traffic_profile is not None
@@ -399,9 +420,13 @@ class PortableSimulationEngine:
 
         if self.home_wifi and activity in home_activity_labels():
             service_name = HOME_ACTIVITY_SERVICE[activity]
+            if self.scenario == "scenario_1" and activity == "video_conferencing":
+                dport = int(rng.choice((443, 3478)))
+                payload_size = int(np.clip(rng.gauss(1225, 45), 1100, 1350))
+            else:
+                dport = int(template["port"])
+                payload_size = int(template["payload_size"])
             dst = self.services[service_name]
-            dport = int(template["port"])
-            payload_size = int(template["payload_size"])
             activity_payload = home_activity_labels()[activity].encode("ascii")
             payload = (activity_payload + b" ")[:payload_size]
             if len(payload) < payload_size:
@@ -521,13 +546,25 @@ class PortableSimulationEngine:
             dst = self.services["web"]
         packets = []
         if family == "port_scan":
-            start_port = 20 + (scenario_index * int(template.get("stride", 37))) % 500
-            for offset in range(packet_count):
-                dport = 1 + (
-                    (start_port + offset * int(template.get("stride", 31))) % 65534
-                )
+            scan_ports = (21, 22, 23, 80, 443, 445, 3389, 8080)
+            if self.scenario == "scenario_3":
                 sport = 40000 + scenario_index % 20000
-                packets.append(self._tcp_packet(src, dst, sport, dport, "S", 1000 + offset, 0))
+                for offset in range(packet_count):
+                    dport = scan_ports[offset % len(scan_ports)]
+                    packets.append(
+                        self._tcp_packet(src, dst, sport, dport, "S", 1000 + offset, 0)
+                    )
+                    packets.append(
+                        self._tcp_packet(dst, src, dport, sport, "R", 0, 1001 + offset)
+                    )
+            else:
+                start_port = 20 + (scenario_index * int(template.get("stride", 37))) % 500
+                for offset in range(packet_count):
+                    dport = 1 + (
+                        (start_port + offset * int(template.get("stride", 31))) % 65534
+                    )
+                    sport = 40000 + scenario_index % 20000
+                    packets.append(self._tcp_packet(src, dst, sport, dport, "S", 1000 + offset, 0))
         elif family == "dos_burst":
             sport = 30000 + scenario_index % 20000
             dport = rng.choice((80, 9999))
@@ -559,7 +596,12 @@ class PortableSimulationEngine:
         elif family == "connection_spike":
             sport = 35000 + scenario_index % 25000
             for attempt in range(packet_count):
-                packets.append(self._tcp_packet(src, dst, sport, 80, "S", 2000, 0))
+                payload_size = int(np.clip(rng.gauss(56, 4), 40, 72))
+                payload = b"B" * payload_size if self.scenario == "scenario_2" else b""
+                dport = rng.choice((443, 8443)) if self.scenario == "scenario_2" else 80
+                packets.append(
+                    self._tcp_packet(src, dst, sport, dport, "PA", 2000 + attempt, 5000, payload)
+                )
         elif family == "udp_anomaly":
             payload = str(
                 template.get("payload_token", "synthetic-udp-pattern")
@@ -588,6 +630,8 @@ class PortableSimulationEngine:
                 for offset in range(packet_count)
             ]
         protocol = "UDP" if UDP in packets[0] else "TCP"
+        if self.scenario == "scenario_3" and family == "port_scan":
+            packets = packets[:packet_count]
         return packets, src, dst, protocol
 
     def _write_home_telemetry(
@@ -1092,11 +1136,18 @@ class PortableSimulationEngine:
                 )
                 synthetic_clock += traffic_rng.uniform(*gap)
             event["start_timestamp"] = synthetic_clock
-            for spec in scenario_packet_specs[scenario_id]:
+            for spec_index, spec in enumerate(scenario_packet_specs[scenario_id]):
                 packet = spec["packet"]
                 packet.time = synthetic_clock
                 packet_specs.append(spec)
-                synthetic_clock += traffic_rng.uniform(*self.interarrival_seconds)
+                if self.scenario == "scenario_2" and event["attack_family"] == "connection_spike":
+                    synthetic_clock += traffic_rng.gauss(60.0, 0.05)
+                elif self.scenario == "scenario_1" and event["application_family"] == "video_conferencing":
+                    synthetic_clock += traffic_rng.gauss(0.015, 0.003)
+                elif self.scenario == "scenario_3" and event["attack_family"] == "port_scan":
+                    synthetic_clock += traffic_rng.uniform(0.0005, 0.0015)
+                else:
+                    synthetic_clock += traffic_rng.uniform(*self.interarrival_seconds)
             event["end_timestamp"] = synthetic_clock
 
         tracker = FlowInstanceTracker(self.flow_timeout_seconds)
@@ -1275,6 +1326,7 @@ class PortableSimulationEngine:
             "traffic_profile_configuration": self.traffic_profile,
             "attack_families": list(self.attack_families),
             "attack_family_weights": self.attack_weights,
+            "scenario": self.scenario,
             "benign_packet_ratio_target": self.benign_ratio,
             "benign_packet_count": benign_packet_target,
             "malicious_packet_count": self.packet_limit - benign_packet_target,

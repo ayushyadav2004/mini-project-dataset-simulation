@@ -35,6 +35,7 @@ from src.simulation.engine import (
     PortableSimulationEngine,
 )
 from src.simulation.experiment import load_experiment_catalogs, resolve_topology
+from src.adaptive_web import evaluate_scenario, list_scenarios
 from src.simulation.home_wifi import (
     HOME_ATTACK_FAMILIES,
     home_activity_labels,
@@ -1586,6 +1587,14 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, self.server.manager.dashboard())
             elif parsed.path == "/api/datasets":
                 self._send_json(200, {"datasets": self.server.manager.datasets()})
+            elif parsed.path == "/api/adaptive/scenarios":
+                self._send_json(200, list_scenarios())
+            elif parsed.path.startswith("/api/adaptive/evaluate/"):
+                scenario = parsed.path.removeprefix("/api/adaptive/evaluate/")
+                sample_count = int(parse_qs(parsed.query).get("count", ["5"])[0])
+                if not 1 <= sample_count <= 20:
+                    raise StudioRequestError(400, "count must be from 1 to 20")
+                self._send_json(200, evaluate_scenario(scenario, sample_count))
             elif parsed.path.startswith("/api/jobs/"):
                 job_id = parsed.path.removeprefix("/api/jobs/")
                 self._send_json(200, self.server.manager.job(job_id))

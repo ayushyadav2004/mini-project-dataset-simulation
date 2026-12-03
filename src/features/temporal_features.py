@@ -21,6 +21,10 @@ TEMPORAL_FEATURES = [
     "unique_destinations",
     "unique_peers",
     "unique_ports",
+    "flow_iat_mean",
+    "flow_iat_std",
+    "packets_per_sec",
+    "active_time",
 ]
 TEMPORAL_COLUMNS = [
     "simulation_run_id",
@@ -38,6 +42,10 @@ TEMPORAL_COLUMNS = [
     "unique_destinations",
     "unique_peers",
     "unique_ports",
+    "flow_iat_mean",
+    "flow_iat_std",
+    "packets_per_sec",
+    "active_time",
     "benign_packet_count",
     "malicious_packet_count",
     "attack_families_json",
@@ -103,6 +111,17 @@ def build_temporal_frame(
                 "unique_ports": len(
                     set(group["src_port"].astype(int))
                     .union(set(group["dst_port"].astype(int)))
+                ),
+                "flow_iat_mean": float(
+                    pd.Series(sorted(group["timestamp"].astype(float).diff().dropna())).mean()
+                ) if len(group) > 1 else 0.0,
+                "flow_iat_std": float(
+                    pd.Series(sorted(group["timestamp"].astype(float).diff().dropna())).std(ddof=0)
+                ) if len(group) > 1 else 0.0,
+                "packets_per_sec": float(len(group) / window_seconds),
+                "active_time": float(
+                    group["timestamp"].astype(float).max()
+                    - group["timestamp"].astype(float).min()
                 ),
                 "benign_packet_count": int((group["label"] == "benign").sum()),
                 "malicious_packet_count": int((group["label"] == "malicious").sum()),
@@ -170,7 +189,7 @@ def build_temporal_frame(
         rows.append(row)
 
     for _, group in packets.groupby("window_index", sort=True):
-        append_group(group, "global", "")
+        append_group(group, "global", "global")
     host_packets = pd.concat(
         [
             packets.assign(host_ip=packets["src_ip"]),

@@ -41,7 +41,19 @@ FLOW_SCHEMA_COLUMNS = [
     "tcp_flag_syn",
     "tcp_flag_ack",
     "tcp_flag_fin",
+    "tcp_flag_rst",
     "udp_packet_ratio",
+    "total_fwd_packets",
+    "total_bwd_packets",
+    "bytes_per_sec",
+    "packets_per_sec",
+    "flow_iat_mean",
+    "flow_iat_std",
+    "syn_flag_count",
+    "ack_flag_count",
+    "rst_flag_count",
+    "pkt_len_mean",
+    "pkt_len_std",
     "src_port_diversity",
     "dst_port_diversity",
     "label",
@@ -143,6 +155,7 @@ def extract_run_features(run_id: str, data_root: str | Path = "data") -> pd.Data
                 "tcp_syn": 0,
                 "tcp_ack": 0,
                 "tcp_fin": 0,
+                "tcp_rst": 0,
                 "udp_packets": 0,
                 "src_ports": set(),
                 "dst_ports": set(),
@@ -173,6 +186,7 @@ def extract_run_features(run_id: str, data_root: str | Path = "data") -> pd.Data
                 record["tcp_syn"] += int(bool(flags & 0x02))
                 record["tcp_ack"] += int(bool(flags & 0x10))
                 record["tcp_fin"] += int(bool(flags & 0x01))
+                record["tcp_rst"] += int(bool(flags & 0x04))
             if UDP in packet:
                 record["udp_packets"] += 1
 
@@ -221,6 +235,18 @@ def extract_run_features(run_id: str, data_root: str | Path = "data") -> pd.Data
             "tcp_flag_syn": record["tcp_syn"],
             "tcp_flag_ack": record["tcp_ack"],
             "tcp_flag_fin": record["tcp_fin"],
+            "tcp_flag_rst": record["tcp_rst"],
+            "total_fwd_packets": record["forward_packets"],
+            "total_bwd_packets": record["reverse_packets"],
+            "bytes_per_sec": total_bytes / duration,
+            "packets_per_sec": count / duration,
+            "flow_iat_mean": fmean(interarrival) if interarrival else 0.0,
+            "flow_iat_std": float(pd.Series(interarrival).std(ddof=0)) if interarrival else 0.0,
+            "syn_flag_count": record["tcp_syn"],
+            "ack_flag_count": record["tcp_ack"],
+            "rst_flag_count": record["tcp_rst"],
+            "pkt_len_mean": fmean(sizes),
+            "pkt_len_std": float(pd.Series(sizes).std(ddof=0)) if sizes else 0.0,
             "udp_packet_ratio": record["udp_packets"] / count,
             "src_port_diversity": len(record["src_ports"]),
             "dst_port_diversity": len(record["dst_ports"]),

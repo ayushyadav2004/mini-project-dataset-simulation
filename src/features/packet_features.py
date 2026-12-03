@@ -29,6 +29,9 @@ PACKET_COLUMNS = [
     "ip_ttl",
     "ip_flags",
     "tcp_flags",
+    "syn_flag_count",
+    "ack_flag_count",
+    "rst_flag_count",
     "tcp_window",
     "tcp_payload_length",
     "udp_length",
@@ -79,6 +82,9 @@ PACKET_MODEL_FEATURES = [
     "ip_ttl",
     "ip_flags",
     "tcp_flags",
+    "syn_flag_count",
+    "ack_flag_count",
+    "rst_flag_count",
     "tcp_window",
     "tcp_payload_length",
     "udp_length",
@@ -104,7 +110,7 @@ HOME_PACKET_MODEL_FEATURES = [
 
 def _dns_feature_values(packet: Packet) -> tuple[int, int, str, int, int]:
     if DNS not in packet:
-        return -1, -1, "", 0, -1
+        return -1, -1, "none", 0, -1
     dns = packet[DNS]
     question_field = dns.getfieldval("qd")
     question = (
@@ -204,6 +210,9 @@ def build_packet_frame(run_id: str, data_root: str | Path = "data") -> pd.DataFr
                     "ip_ttl": int(ip.ttl),
                     "ip_flags": int(ip.flags),
                     "tcp_flags": int(tcp.flags) if tcp is not None else 0,
+                    "syn_flag_count": int(bool(int(tcp.flags) & 0x02)) if tcp is not None else 0,
+                    "ack_flag_count": int(bool(int(tcp.flags) & 0x10)) if tcp is not None else 0,
+                    "rst_flag_count": int(bool(int(tcp.flags) & 0x04)) if tcp is not None else 0,
                     "tcp_window": int(tcp.window) if tcp is not None else 0,
                     "tcp_payload_length": len(bytes(tcp.payload)) if tcp is not None else 0,
                     "udp_length": int(udp.len or 0) if udp is not None else 0,
@@ -224,14 +233,15 @@ def build_packet_frame(run_id: str, data_root: str | Path = "data") -> pd.DataFr
                     **(
                         {
                             "application_family": link.get(
-                                "application_family", ""
-                            ),
+                                "application_family", "none"
+                            ) or "none",
                             "src_mac": packet[Ether].src if Ether in packet else "",
                             "dst_mac": packet[Ether].dst if Ether in packet else "",
-                            "traffic_activity": link.get("traffic_activity", ""),
+                            "traffic_activity": link.get("traffic_activity", "")
+                            or "none",
                             "application_label": link.get(
                                 "application_label", ""
-                            ),
+                            ) or "none",
                             "src_device_id": link.get("src_device_id", ""),
                             "src_device_type": link.get("src_device_type", ""),
                             "src_device_role": link.get("src_device_role", ""),

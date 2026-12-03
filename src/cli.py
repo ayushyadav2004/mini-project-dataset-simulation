@@ -25,6 +25,7 @@ from src.adaptive.evidence_controller import select_representations
 from src.adaptive.reassessment import reassess
 from src.features.schemas import MODEL_COLUMNS
 from src.simulation.engine import PortableSimulationEngine
+from src.simulation.vectorized_scenarios import generate_vectorized_scenarios
 from src.phase2 import run_phase2_development
 from src.phase2_topology_profile import run_topology_profile_pilot
 from src.studio import serve_studio
@@ -52,7 +53,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_simulate(args: argparse.Namespace) -> int:
-    engine = PortableSimulationEngine(packet_limit=args.packet_limit)
+    engine = PortableSimulationEngine(packet_limit=args.packet_limit, scenario=args.scenario)
     for run_index in range(args.runs):
         metadata = engine.simulate_run(run_index, args.seed + run_index)
         print(json.dumps(metadata))
@@ -112,7 +113,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
 
 
 def cmd_live(args: argparse.Namespace) -> int:
-    engine = PortableSimulationEngine(packet_limit=args.packet_limit)
+    engine = PortableSimulationEngine(packet_limit=args.packet_limit, scenario=args.scenario)
     metadata = engine.simulate_run(0, args.seed)
     print(
         json.dumps(
@@ -344,6 +345,7 @@ def build_parser() -> argparse.ArgumentParser:
     simulate.add_argument("--runs", type=int, default=2)
     simulate.add_argument("--seed", type=int, default=42)
     simulate.add_argument("--packet-limit", type=int, default=250)
+    simulate.add_argument("--scenario", choices=("scenario_1", "scenario_2", "scenario_3", "mixed"), default="mixed")
 
     inspect = sub.add_parser("inspect-pcap")
     inspect.add_argument("--input", required=True)
@@ -352,6 +354,10 @@ def build_parser() -> argparse.ArgumentParser:
     extract.add_argument("--run-id", required=True)
 
     sub.add_parser("build-dataset")
+    vectorized = sub.add_parser("generate-scenarios")
+    vectorized.add_argument("--rows", type=int, default=30000)
+    vectorized.add_argument("--seed", type=int, default=12345)
+    vectorized.add_argument("--output", default="data/scenarios_vectorized")
     sub.add_parser("validate-dataset")
     sub.add_parser("train")
     sub.add_parser("evaluate")
@@ -359,6 +365,7 @@ def build_parser() -> argparse.ArgumentParser:
     live = sub.add_parser("live")
     live.add_argument("--seed", type=int, default=42)
     live.add_argument("--packet-limit", type=int, default=100)
+    live.add_argument("--scenario", choices=("scenario_1", "scenario_2", "scenario_3", "mixed"), default="mixed")
 
     smoke = sub.add_parser("smoke")
     smoke.add_argument("--data-root", default="data/smoke_output")
@@ -396,6 +403,10 @@ def main() -> int:
         return cmd_extract_features(args)
     if args.command == "build-dataset":
         return cmd_build_dataset(args)
+    if args.command == "generate-scenarios":
+        report = generate_vectorized_scenarios(args.rows, args.seed, args.output)
+        print(json.dumps(report, indent=2))
+        return 0
     if args.command == "validate-dataset":
         return cmd_validate_dataset(args)
     if args.command == "train":
